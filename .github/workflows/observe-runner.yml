@@ -1,0 +1,12 @@
+name: Obserwacja runnera
+on: workflow_dispatch
+permissions: {}
+jobs:
+  observe:
+    runs-on: tdo-arc
+    steps:
+      - name: Znajdź ten pod w arc-runners
+        run: |
+          echo "Runner: $RUNNER_NAME"
+          echo "Pod: $POD_NAME"
+          sleep 75

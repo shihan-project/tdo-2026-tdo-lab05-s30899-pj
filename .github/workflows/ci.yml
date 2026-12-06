@@ -1,0 +1,14 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {contents: read, packages: write}
+jobs:
+  frontend:
+    uses: ./.github/workflows/build-image.yml
+    with: {component: frontend}
+  backend:
+    uses: ./.github/workflows/build-image.yml
+    with: {component: backend}

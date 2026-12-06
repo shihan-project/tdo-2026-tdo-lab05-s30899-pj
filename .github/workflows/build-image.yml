@@ -1,0 +1,31 @@
+name: Test, build, push
+on:
+  workflow_call:
+    inputs:
+      component: {required: true, type: string}
+    outputs:
+      image:
+        description: 'Pełny adres ghcr.io/…@sha256:…'
+        value: ${{ jobs.build.outputs.image }}
+
+permissions: {contents: read, packages: write}
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: publish
+        name: Build i push obrazu
+        env:
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-$COMPONENT"
+          echo "${{ github.token }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # W podzie ARC budujemy przez BuildKit działający obok runnera.
+          if [ -n "$BUILDKIT_HOST" ]; then docker buildx create --driver remote "$BUILDKIT_HOST" --use; fi
+          docker buildx build --platform linux/amd64 --build-arg "GIT_SHA=$GITHUB_SHA" \
+            --tag "$image:$GITHUB_SHA" --metadata-file image.json --push "./$COMPONENT"
+          echo "image=$image@$(jq -r '."containerimage.digest"' image.json)" >> "$GITHUB_OUTPUT"
