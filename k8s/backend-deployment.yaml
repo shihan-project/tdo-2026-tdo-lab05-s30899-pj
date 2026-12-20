@@ -1,0 +1,64 @@
+# Obraz podstawiany przed apply: kubectl set image --local … backend=ghcr.io/…@sha256:…
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels: {app: backend}
+spec:
+  replicas: 1
+  # Pod musi być gotowy przez 12 s, zanim Deployment uzna go za dostępny (pomiar w bloku 04).
+  minReadySeconds: 12
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: backend
+          image: example.invalid/backend:render-first
+          imagePullPolicy: Always
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: STARTUP_DELAY_SECONDS, value: "20"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 48Mi}
+            limits: {cpu: 250m, memory: 96Mi}
+          # Start: proces śpi 20 s przed bind(); budżet 20 × 2 s = ok. 40 s.
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 20
+          # Gotowość: jedna porażka /readyz wyłącza pod z endpointów, bez restartu.
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 1
+          # Żywotność: 3 porażki /healthz co 5 s (ok. 15 s) → restart kontenera.
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 1
+            failureThreshold: 3
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 8Mi}
