@@ -1,0 +1,18 @@
+name: Smoke – odczyt podów
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  read-pods:
+    if: github.ref == 'refs/heads/main' && vars.CI_RUNNER == 'tdo-arc'
+    runs-on: tdo-arc
+    environment: lab-readonly
+    steps:
+      - name: Przygotuj kubectl
+        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4
+        with: {version: v1.36.1}
+      # Jedyne wywołanie API: list na zasobie pods we własnym namespace.
+      - name: Tylko kubectl get pods
+        run: |
+          echo "${{ vars.K3S_CA_B64 }}" | base64 -d > ca.crt
+          kubectl --server="${{ vars.K3S_API_SERVER }}" --certificate-authority=ca.crt \
+            --token="${{ secrets.K3S_READ_TOKEN }}" --namespace="${{ vars.K3S_NAMESPACE }}" get pods
