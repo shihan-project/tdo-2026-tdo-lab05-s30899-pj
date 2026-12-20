@@ -5,6 +5,10 @@ on:
   workflow_dispatch:
 
 permissions: {contents: read, packages: write}
+# Wydania tej kopii nie wdrażają się równocześnie; trwające nie jest przerywane.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   frontend:
     uses: ./.github/workflows/build-image.yml
@@ -12,3 +16,27 @@ jobs:
   backend:
     uses: ./.github/workflows/build-image.yml
     with: {component: backend}
+  deploy:
+    needs: [frontend, backend]
+    if: vars.CI_RUNNER == 'tdo-arc' && github.ref == 'refs/heads/main'
+    runs-on: tdo-arc
+    environment: lab
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Przygotuj kubectl
+        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4
+        with: {version: v1.36.1}
+      - name: Logowanie do K3s przez OIDC
+        run: |
+          TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=tdo-k3s" | jq -r .value)
+          echo "${{ vars.K3S_CA_B64 }}" | base64 -d > ca.crt
+          kubectl config set-cluster k3s --server="${{ vars.K3S_API_SERVER }}" --certificate-authority=ca.crt
+          kubectl config set-credentials ci --token="$TOKEN"
+          kubectl config set-context lab --cluster=k3s --user=ci --namespace="${{ vars.K3S_NAMESPACE }}"
+          kubectl config use-context lab
+          kubectl auth whoami
+          # Pytania o prawa, bez zapisu; „no” zwraca kod 1, więc nie przerywa kroku.
+          echo "patch deployments w ${{ vars.K3S_NAMESPACE }}: $(kubectl auth can-i patch deployments || true)"
+          echo "patch deployments w kube-system: $(kubectl auth can-i patch deployments --namespace kube-system || true)"
