@@ -10,7 +10,6 @@ jobs:
       - name: Przygotuj kubectl
         uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4
         with: {version: v1.36.1}
-      # Jedyne wywołanie API: list na zasobie pods we własnym namespace.
       - name: Tylko kubectl get pods
         run: |
           echo "${{ vars.K3S_CA_B64 }}" | base64 -d > ca.crt

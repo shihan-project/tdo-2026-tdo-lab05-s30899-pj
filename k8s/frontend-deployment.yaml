@@ -1,4 +1,3 @@
-# Obraz podstawiany przed apply: kubectl set image --local … frontend=ghcr.io/…@sha256:…
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -35,7 +34,6 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 32Mi}
             limits: {cpu: 150m, memory: 64Mi}
-          # Sondy lokalne dla Nginx: nie zależą od backendu, więc strona działa także bez niego.
           startupProbe:
             exec: {command: [pidof, nginx]}
             periodSeconds: 2
@@ -51,7 +49,6 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 1
             failureThreshold: 3
-          # Nginx zapisuje pid i bufory w /tmp; reszta systemu plików tylko do odczytu.
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
       volumes:
