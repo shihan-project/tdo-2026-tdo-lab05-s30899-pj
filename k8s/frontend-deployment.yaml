@@ -1,0 +1,59 @@
+# Obraz podstawiany przed apply: kubectl set image --local … frontend=ghcr.io/…@sha256:…
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels: {app: frontend}
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: frontend}
+  template:
+    metadata:
+      labels: {app: frontend}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: frontend
+          image: example.invalid/frontend:render-first
+          imagePullPolicy: Always
+          ports:
+            - {name: http, containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 150m, memory: 64Mi}
+          # Sondy lokalne dla Nginx: nie zależą od backendu, więc strona działa także bez niego.
+          startupProbe:
+            exec: {command: [pidof, nginx]}
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 20
+          readinessProbe:
+            exec: {command: [test, '-s', /site/index.html]}
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 1
+          livenessProbe:
+            exec: {command: [pidof, nginx]}
+            periodSeconds: 5
+            timeoutSeconds: 1
+            failureThreshold: 3
+          # Nginx zapisuje pid i bufory w /tmp; reszta systemu plików tylko do odczytu.
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 8Mi}
