@@ -48,3 +48,17 @@ jobs:
           kubectl set image --local -f k8s/frontend-deployment.yaml frontend="${{ needs.frontend.outputs.image }}" -o yaml | kubectl apply -f -
           kubectl rollout status deployment/backend --timeout=150s
           kubectl rollout status deployment/frontend --timeout=150s
+      # Odczyt przez services/proxy (rola deployu ma get tylko na backend:http i frontend:http).
+      - name: Odczyt wersji po wdrożeniu
+        run: |
+          P="/api/v1/namespaces/${{ vars.K3S_NAMESPACE }}/services"
+          back=$(kubectl get --raw "$P/backend:http/proxy/version")
+          rev=$(kubectl get --raw "$P/frontend:http/proxy/revision.txt")
+          api=$(kubectl get --raw "$P/frontend:http/proxy/api/version")
+          echo "GITHUB_SHA:              $GITHUB_SHA"
+          echo "backend /version:        $back"
+          echo "frontend /revision.txt:  $rev"
+          echo "frontend /api/version:   $api"
+          test "$(echo "$back" | jq -r .git_sha)" = "$GITHUB_SHA"
+          test "$rev" = "$GITHUB_SHA"
+          test "$(echo "$api" | jq -r .git_sha)" = "$GITHUB_SHA"
