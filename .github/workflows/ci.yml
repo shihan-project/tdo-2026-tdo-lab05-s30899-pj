@@ -40,3 +40,11 @@ jobs:
           # Pytania o prawa, bez zapisu; „no” zwraca kod 1, więc nie przerywa kroku.
           echo "patch deployments w ${{ vars.K3S_NAMESPACE }}: $(kubectl auth can-i patch deployments || true)"
           echo "patch deployments w kube-system: $(kubectl auth can-i patch deployments --namespace kube-system || true)"
+      - name: Wdrożenie
+        run: |
+          kubectl apply -f k8s/backend-service.yaml -f k8s/frontend-service.yaml
+          # set image --local wstawia digest z buildu do YAML-a z repo, apply wysyła całość do klastra.
+          kubectl set image --local -f k8s/backend-deployment.yaml backend="${{ needs.backend.outputs.image }}" -o yaml | kubectl apply -f -
+          kubectl set image --local -f k8s/frontend-deployment.yaml frontend="${{ needs.frontend.outputs.image }}" -o yaml | kubectl apply -f -
+          kubectl rollout status deployment/backend --timeout=150s
+          kubectl rollout status deployment/frontend --timeout=150s
